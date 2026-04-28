@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusTrack — Scheduler</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .toolbar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+    .toolbar input { flex: 1; min-width: 180px; border: 1px solid #e8e8e8; border-radius: 7px; padding: 8px 12px; font-size: 13px; font-family: inherit; outline: none; color: #1a1a1a; background: #fff; }
+    .toolbar input:focus { border-color: #aaa; }
+    .status-tabs { display: flex; border: 1px solid #e8e8e8; border-radius: 7px; overflow: hidden; margin-bottom: 16px; background: #fff; }
+    .s-tab { flex: 1; padding: 8px; background: none; border: none; font-size: 13px; font-weight: 500; color: #888; cursor: pointer; font-family: inherit; }
+    .s-tab.active { background: #1a1a1a; color: #fff; }
+    .task-item { background: #fff; border: 1px solid #e8e8e8; border-radius: 8px; padding: 14px 16px; margin-bottom: 8px; display: flex; align-items: flex-start; gap: 12px; }
+    .task-item.done { opacity: 0.5; }
+    .task-checkbox { margin-top: 2px; width: 15px; height: 15px; accent-color: #1a1a1a; cursor: pointer; flex-shrink: 0; }
+    .task-body    { flex: 1; min-width: 0; }
+    .task-title   { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .task-title.done { text-decoration: line-through; color: #aaa; }
+    .task-meta    { font-size: 12px; color: #888; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+    .task-desc    { font-size: 13px; color: #888; margin-bottom: 4px; }
+    .task-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar" id="navbar"></nav>
+
+<div class="main">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div class="page-title">Task Scheduler</div>
+      <div class="page-desc">Add, manage and track all your tasks and events.</div>
+    </div>
+    <button class="btn" onclick="openModal(null)">+ Add Task</button>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="Search tasks..." oninput="render()">
+  </div>
+
+  <div class="status-tabs">
+    <button class="s-tab active" id="tab-all"       onclick="setStatus('all')">All</button>
+    <button class="s-tab"       id="tab-pending"    onclick="setStatus('pending')">Pending</button>
+    <button class="s-tab"       id="tab-completed"  onclick="setStatus('completed')">Completed</button>
+    <button class="s-tab"       id="tab-overdue"    onclick="setStatus('overdue')">Overdue</button>
+  </div>
+
+  <div id="task-list"></div>
+</div>
+
+<footer class="footer" id="footer"></footer>
+
+<!-- ADD / EDIT MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Add Task</div>
+      <button class="modal-close" onclick="closeModal()">&#10005;</button>
+    </div>
+    <form id="task-form" novalidate>
+      <input type="hidden" id="edit-id">
+      <div class="form-group">
+        <label>Title *</label>
+        <input type="text" id="t-title" placeholder="e.g. Submit math assignment">
+        <div class="form-error" id="err-title">Title must be at least 2 characters.</div>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="t-desc" rows="2" placeholder="Optional details..."></textarea>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Due Date</label>
+          <input type="date" id="t-date">
+        </div>
+        <div class="form-group">
+          <label>Due Time</label>
+          <input type="time" id="t-time">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:4px;">
+        <button type="submit" class="btn" style="flex:1;" id="modal-btn">Add Task</button>
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  // Auth and setup
+  const user     = requireAuth();
+  const TASK_KEY = getTaskKey(user);
+  const tm       = new TaskManager(TASK_KEY);
+
+  buildNavbar('scheduler.html');
+  buildFooter();
+
+  let activeStatus = 'all';
+  let editingId    = null;
+
+  // Switch status tab
+  function setStatus(s) {
+    activeStatus = s;
+    ['all','pending','completed','overdue'].forEach(x =>
+      document.getElementById('tab-' + x).classList.toggle('active', x === s)
+    );
+    render();
+  }
+
+  // Render task list
+  function render() {
+    const search = document.getElementById('search').value.trim();
+    let tasks    = tm.filter(search, activeStatus);
+
+    // Sort: overdue first, then by nearest due date
+    tasks.sort((a, b) => {
+      if (a.isOverdue() && !b.isOverdue()) return -1;
+      if (!a.isOverdue() && b.isOverdue()) return 1;
+      if (!a.dueDate && b.dueDate) return 1;
+      if (a.dueDate && !b.dueDate) return -1;
+      return a.dueDate.localeCompare(b.dueDate);
+    });
+
+    const el = document.getElementById('task-list');
+
+    if (!tasks.length) {
+      el.innerHTML = `<div class="empty-state"><p>No tasks found</p><span>Click + Add Task to get started.</span></div>`;
+      return;
+    }
+
+    el.innerHTML = tasks.map(t => {
+      const over   = t.isOverdue();
+      const status = t.completed ? 'Done' : over ? 'Overdue' : t.isDueToday() ? 'Today' : '';
+      return `
+        <div class="task-item ${t.completed ? 'done' : ''}">
+          <input type="checkbox" class="task-checkbox" data-id="${t.id}" ${t.completed ? 'checked' : ''}>
+          <div class="task-body">
+            <div class="task-title ${t.completed ? 'done' : ''}">${t.title}</div>
+            ${t.description ? `<div class="task-desc">${t.description}</div>` : ''}
+            <div class="task-meta">
+              ${t.dueDate ? `<span>${formatDate(t.dueDate)}${t.dueTime ? ' at ' + t.dueTime : ''}</span>` : ''}
+              ${status ? `<span class="badge">${status}</span>` : ''}
+            </div>
+          </div>
+          <div class="task-actions">
+            <button class="btn btn-ghost btn-sm" onclick="openModal('${t.id}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteTask('${t.id}')">Delete</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    // Attach checkbox event listeners
+    document.querySelectorAll('.task-checkbox').forEach(cb =>
+      cb.addEventListener('change', function() { tm.toggle(this.dataset.id); render(); })
+    );
+  }
+
+  // Delete a task
+  function deleteTask(id) {
+    if (!confirm('Delete this task?')) return;
+    tm.remove(id); render();
+  }
+
+  // Open add/edit modal
+  function openModal(id) {
+    editingId = id;
+    document.getElementById('task-form').reset();
+    document.getElementById('err-title').classList.remove('visible');
+
+    if (id) {
+      const t = tm.getById(id);
+      if (!t) return;
+      document.getElementById('modal-title').textContent = 'Edit Task';
+      document.getElementById('modal-btn').textContent   = 'Save Changes';
+      document.getElementById('t-title').value = t.title;
+      document.getElementById('t-desc').value  = t.description;
+      document.getElementById('t-date').value  = t.dueDate;
+      document.getElementById('t-time').value  = t.dueTime;
+    } else {
+      document.getElementById('modal-title').textContent = 'Add Task';
+      document.getElementById('modal-btn').textContent   = 'Add Task';
+      document.getElementById('t-date').value = todayStr();
+    }
+    document.getElementById('modal').classList.add('open');
+  }
+
+  // Close modal
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+    editingId = null;
+  }
+
+  // Close modal when clicking outside
+  document.getElementById('modal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+  });
+
+  // Form submit — add or update task
+  document.getElementById('task-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const title = document.getElementById('t-title').value.trim();
+    if (title.length < 2) { document.getElementById('err-title').classList.add('visible'); return; }
+    document.getElementById('err-title').classList.remove('visible');
+
+    const data = {
+      title,
+      description : document.getElementById('t-desc').value.trim(),
+      dueDate     : document.getElementById('t-date').value,
+      dueTime     : document.getElementById('t-time').value,
+    };
+
+    if (editingId) { tm.update(editingId, data); } else { tm.add(data); }
+    closeModal(); render();
+  });
+
+  render();
+</script>
+</body>
+</html>

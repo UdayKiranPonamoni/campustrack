@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusTrack — FAQ</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .faq-item { border: 1px solid #e8e8e8; border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+    .faq-q    { padding: 13px 16px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; align-items: center; background: #fff; }
+    .faq-q:hover { background: #fafafa; }
+    .faq-arrow { font-size: 11px; color: #bbb; transition: transform 0.2s; }
+    .faq-item.open .faq-arrow { transform: rotate(180deg); }
+    .faq-a { font-size: 13.5px; color: #555; line-height: 1.65; max-height: 0; overflow: hidden; padding: 0 16px; transition: max-height 0.25s ease, padding 0.2s; }
+    .faq-a.open { max-height: 200px; padding: 0 16px 14px; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar" id="navbar"></nav>
+
+<div class="main">
+  <div class="page-title">FAQ</div>
+  <div class="page-desc" style="margin-bottom:24px;">Frequently asked questions about CampusTrack.</div>
+
+  <div class="card">
+    <div style="font-size:14px;font-weight:700;margin-bottom:16px;">Frequently Asked Questions</div>
+
+    <div class="faq-item">
+      <div class="faq-q" onclick="toggleFaq(this)">How do I add a task? <span class="faq-arrow">&#9660;</span></div>
+      <div class="faq-a">Go to the Scheduler page and click the "+ Add Task" button. Fill in the title and due date, then click "Add Task" to save.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q" onclick="toggleFaq(this)">How do I mark a task as complete? <span class="faq-arrow">&#9660;</span></div>
+      <div class="faq-a">On the Scheduler page, click the checkbox on the left side of any task to mark it as complete. Click it again to revert it to pending.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q" onclick="toggleFaq(this)">How do I delete a task? <span class="faq-arrow">&#9660;</span></div>
+      <div class="faq-a">On the Scheduler page, click the "Delete" button on the right side of any task. A confirmation will appear before it is permanently removed.</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q" onclick="toggleFaq(this)">How do I change my password? <span class="faq-arrow">&#9660;</span></div>
+      <div class="faq-a">Go to the Profile page. In the "Change Password" section, enter your current password and new password, then click "Update Password".</div>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q" onclick="toggleFaq(this)">Why is a task showing as overdue? <span class="faq-arrow">&#9660;</span></div>
+      <div class="faq-a">A task is overdue when the current date and time has passed the due date and time you set. If no time was set, the task goes overdue at the end of that day.</div>
+    </div>
+
+  </div>
+</div>
+
+<footer class="footer" id="footer"></footer>
+
+<script src="app.js"></script>
+<script>
+  // Auth and setup
+  const user = requireAuth();
+  buildNavbar('faq.html');
+  buildFooter();
+
+  // FAQ accordion toggle
+  function toggleFaq(el) {
+    const item = el.parentElement;
+    const ans  = item.querySelector('.faq-a');
+    const open = item.classList.contains('open');
+    document.querySelectorAll('.faq-item').forEach(i => {
+      i.classList.remove('open');
+      i.querySelector('.faq-a').classList.remove('open');
+    });
+    if (!open) { item.classList.add('open'); ans.classList.add('open'); }
+  }
+</script>
+</body>
+</html>

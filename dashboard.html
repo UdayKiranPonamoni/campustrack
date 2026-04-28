@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusTrack — Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .greeting     { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .greeting-sub { font-size: 13px; color: #888; margin-bottom: 24px; }
+    .quote-card   { background: #f5f5f5; border: 1px solid #e8e8e8; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; }
+    .quote-text   { font-size: 14px; color: #444; font-style: italic; line-height: 1.6; }
+    .quote-author { font-size: 12px; color: #888; font-weight: 600; margin-top: 6px; }
+    .today-row    { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f3f3f3; font-size: 13.5px; }
+    .today-row:last-child { border-bottom: none; }
+    .pri-dot      { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #999; }
+    .today-title  { flex: 1; }
+    .today-time   { font-size: 12px; color: #aaa; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar" id="navbar"></nav>
+
+<div class="main">
+  <div class="greeting" id="greeting"></div>
+  <div class="greeting-sub">Here is a summary of your tasks for today.</div>
+
+  <!-- Quote fetched from DummyJSON API using fetch() and async/await -->
+  <div class="quote-card">
+    <div class="quote-text"  id="quote-text">Loading quote...</div>
+    <div class="quote-author" id="quote-author"></div>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid-4" style="margin-bottom:20px;">
+    <div class="card" style="padding:18px 20px;">
+      <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="s-total">0</div>
+      <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Total Tasks</div>
+    </div>
+    <div class="card" style="padding:18px 20px;">
+      <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="s-done">0</div>
+      <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Completed</div>
+    </div>
+    <div class="card" style="padding:18px 20px;">
+      <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="s-today">0</div>
+      <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Due Today</div>
+    </div>
+    <div class="card" style="padding:18px 20px;">
+      <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="s-overdue">0</div>
+      <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Overdue</div>
+    </div>
+  </div>
+
+  <!-- Due Today + Overdue -->
+  <div class="grid-2">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div style="font-size:14px;font-weight:700;">Due Today</div>
+        <a href="scheduler.html" class="btn btn-ghost btn-sm">View all</a>
+      </div>
+      <div id="today-list"></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div style="font-size:14px;font-weight:700;">Overdue Tasks</div>
+        <a href="scheduler.html" style="font-size:12px;color:#888;font-weight:600;">Fix now</a>
+      </div>
+      <div id="overdue-list"></div>
+    </div>
+  </div>
+</div>
+
+<footer class="footer" id="footer"></footer>
+
+<script src="app.js"></script>
+<script>
+  // Auth and setup
+  const user     = requireAuth();
+  const TASK_KEY = getTaskKey(user);
+  const tm       = new TaskManager(TASK_KEY);
+
+  buildNavbar('dashboard.html');
+  buildFooter();
+
+  // Greeting based on time of day
+  const h = new Date().getHours();
+  const g = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('greeting').textContent = g + ', ' + user.name.split(' ')[0] + '.';
+
+  // ── API CALL using fetch() and async/await 
+  // Returns: { id, quote, author }
+  async function loadQuote() {
+    try {
+      const response = await fetch('https://dummyjson.com/quotes/random');
+      const data     = await response.json();
+      document.getElementById('quote-text').textContent   = '"' + data.quote + '"';
+      document.getElementById('quote-author').textContent = '— ' + data.author;
+    } catch(err) {
+      // Fallback if no internet or API fails
+      const fallback = [
+        { quote: 'The secret of getting ahead is getting started.',                  author: 'Mark Twain'     },
+        { quote: 'Success is the sum of small efforts repeated day in and day out.', author: 'Robert Collier' },
+        { quote: 'Do not watch the clock. Do what it does. Keep going.',             author: 'Sam Levenson'   }
+      ];
+      const q = fallback[Math.floor(Math.random() * fallback.length)];
+      document.getElementById('quote-text').textContent   = '"' + q.quote + '"';
+      document.getElementById('quote-author').textContent = '— ' + q.author;
+    }
+  }
+
+  // Render stat numbers
+  function renderStats() {
+    const s = tm.stats();
+    document.getElementById('s-total').textContent   = s.total;
+    document.getElementById('s-done').textContent    = s.completed;
+    document.getElementById('s-today').textContent   = s.today;
+    document.getElementById('s-overdue').textContent = s.overdue;
+  }
+
+  // Render due today list
+  function renderToday() {
+    const tasks = tm.tasks.filter(t => t.isDueToday() && !t.completed);
+    const el    = document.getElementById('today-list');
+    if (!tasks.length) {
+      el.innerHTML = '<div style="font-size:13px;color:#bbb;padding:8px 0;">No tasks due today.</div>';
+      return;
+    }
+    el.innerHTML = tasks.slice(0, 5).map(t => `
+      <div class="today-row">
+        <div class="pri-dot"></div>
+        <span class="today-title">${t.title}</span>
+        <span class="today-time">${t.dueTime || 'All day'}</span>
+      </div>`).join('');
+  }
+
+  // Render overdue list
+  function renderOverdue() {
+    const tasks = tm.tasks.filter(t => t.isOverdue());
+    const el    = document.getElementById('overdue-list');
+    if (!tasks.length) {
+      el.innerHTML = '<div style="font-size:13px;color:#bbb;padding:8px 0;">No overdue tasks.</div>';
+      return;
+    }
+    el.innerHTML = tasks.slice(0, 5).map(t => `
+      <div class="today-row">
+        <div class="pri-dot"></div>
+        <span class="today-title">${t.title}</span>
+        <span class="today-time">${formatDate(t.dueDate)}</span>
+      </div>`).join('');
+  }
+
+  loadQuote();
+  renderStats();
+  renderToday();
+  renderOverdue();
+</script>
+</body>
+</html>

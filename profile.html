@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusTrack — Profile</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .avatar { width: 56px; height: 56px; background: #1a1a1a; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 12px; }
+    .profile-name  { font-size: 18px; font-weight: 700; margin-bottom: 3px; }
+    .profile-email { font-size: 13px; color: #888; margin-bottom: 2px; }
+    .profile-uni   { font-size: 13px; color: #555; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar" id="navbar"></nav>
+
+<div class="main">
+  <div class="page-title">Profile</div>
+  <div class="page-desc" style="margin-bottom:24px;">Manage your account and view your statistics.</div>
+
+  <div class="grid-2" style="margin-bottom:16px;">
+
+    <!-- Profile info card -->
+    <div class="card">
+      <div class="avatar" id="avatar"></div>
+      <div class="profile-name"  id="prof-name"></div>
+      <div class="profile-email" id="prof-email"></div>
+      <div class="profile-uni"   id="prof-uni"></div>
+      <hr>
+      <div style="font-size:12px;color:#aaa;">Member since <span id="prof-since"></span></div>
+    </div>
+
+    <!-- Task stats -->
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card" style="padding:18px 20px;">
+        <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="p-total">0</div>
+        <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Total Tasks</div>
+      </div>
+      <div class="card" style="padding:18px 20px;">
+        <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="p-done">0</div>
+        <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Completed</div>
+      </div>
+      <div class="card" style="padding:18px 20px;">
+        <div style="font-size:30px;font-weight:700;margin-bottom:2px;" id="p-over">0</div>
+        <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">Overdue</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit profile form -->
+  <div class="card" style="margin-bottom:16px;">
+    <div style="font-size:14px;font-weight:700;margin-bottom:18px;">Edit Profile</div>
+    <div class="alert" id="edit-alert"></div>
+    <form id="edit-form" novalidate>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="e-name" placeholder="Your full name">
+          <div class="form-error" id="err-e-name">Name must be 2–50 letters.</div>
+        </div>
+        <div class="form-group">
+          <label>University</label>
+          <input type="text" id="e-uni" placeholder="Your university">
+          <div class="form-error" id="err-e-uni">Please enter your university.</div>
+        </div>
+      </div>
+      <button type="submit" class="btn">Save Changes</button>
+    </form>
+  </div>
+
+  <!-- Change password form -->
+  <div class="card">
+    <div style="font-size:14px;font-weight:700;margin-bottom:18px;">Change Password</div>
+    <div class="alert" id="pass-alert"></div>
+    <form id="pass-form" novalidate>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label>Current Password</label>
+          <input type="password" id="p-cur" placeholder="Current password">
+          <div class="form-error" id="err-p-cur">Enter your current password.</div>
+        </div>
+        <div class="form-group">
+          <label>New Password</label>
+          <input type="password" id="p-new" placeholder="At least 6 characters">
+          <div class="form-error" id="err-p-new">Must be at least 6 characters.</div>
+        </div>
+      </div>
+      <button type="submit" class="btn">Update Password</button>
+    </form>
+  </div>
+</div>
+
+<footer class="footer" id="footer"></footer>
+
+<script src="app.js"></script>
+<script>
+  // Auth and setup
+  const user     = requireAuth();
+  const TASK_KEY = getTaskKey(user);
+  const tm       = new TaskManager(TASK_KEY);
+
+  buildNavbar('profile.html');
+  buildFooter();
+
+  const REGEX = {
+    name:     /^[A-Za-z\s]{2,50}$/,
+    password: /^.{6,}$/
+  };
+
+  // Render profile info and stats
+  function renderProfile() {
+    const initials = user.name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+    document.getElementById('avatar').textContent     = initials;
+    document.getElementById('prof-name').textContent  = user.name       || '';
+    document.getElementById('prof-email').textContent = user.email      || '';
+    document.getElementById('prof-uni').textContent   = user.university || '';
+    document.getElementById('prof-since').textContent = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    document.getElementById('e-name').value           = user.name       || '';
+    document.getElementById('e-uni').value            = user.university || '';
+
+    const s = tm.stats();
+    document.getElementById('p-total').textContent = s.total;
+    document.getElementById('p-done').textContent  = s.completed;
+    document.getElementById('p-over').textContent  = s.overdue;
+  }
+
+  // Edit profile submit
+  document.getElementById('edit-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const name = document.getElementById('e-name').value.trim();
+    const uni  = document.getElementById('e-uni').value.trim();
+    let valid  = true;
+    if (!REGEX.name.test(name)) { showError('err-e-name', true); valid = false; } else showError('err-e-name', false);
+    if (!uni)                   { showError('err-e-uni',   true); valid = false; } else showError('err-e-uni',   false);
+    if (!valid) return;
+
+    // Update in session and users list
+    user.name = name; user.university = uni;
+    localStorage.setItem('ct_user', JSON.stringify(user));
+    const users = JSON.parse(localStorage.getItem('ct_users') || '[]');
+    const idx   = users.findIndex(u => u.email === user.email);
+    if (idx !== -1) { users[idx].name = name; users[idx].university = uni; localStorage.setItem('ct_users', JSON.stringify(users)); }
+
+    showAlertTemp('edit-alert', 'Profile updated successfully.', 'success');
+    renderProfile();
+  });
+
+  // Change password submit
+  document.getElementById('pass-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const cur = document.getElementById('p-cur').value;
+    const nw  = document.getElementById('p-new').value;
+    let valid = true;
+    if (!cur)                     { showError('err-p-cur', true); valid = false; } else showError('err-p-cur', false);
+    if (!REGEX.password.test(nw)) { showError('err-p-new', true); valid = false; } else showError('err-p-new', false);
+    if (!valid) return;
+
+    const users = JSON.parse(localStorage.getItem('ct_users') || '[]');
+    const idx   = users.findIndex(u => u.email === user.email);
+    if (idx === -1 || users[idx].password !== cur) { showAlertTemp('pass-alert', 'Current password is incorrect.', 'error'); return; }
+
+    users[idx].password = nw;
+    localStorage.setItem('ct_users', JSON.stringify(users));
+    showAlertTemp('pass-alert', 'Password updated successfully.', 'success');
+    document.getElementById('pass-form').reset();
+  });
+
+  renderProfile();
+</script>
+</body>
+</html>

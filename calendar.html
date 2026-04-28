@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusTrack — Calendar</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .cal-layout   { display: grid; grid-template-columns: 1fr 270px; gap: 16px; align-items: start; }
+    @media (max-width: 700px) { .cal-layout { grid-template-columns: 1fr; } }
+    .cal-nav-row  { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .cal-month    { font-size: 16px; font-weight: 700; }
+    .cal-nav-btns { display: flex; gap: 6px; }
+    .cal-nav-btn  { border: 1px solid #e8e8e8; border-radius: 6px; background: #fff; padding: 5px 12px; font-size: 13px; color: #666; cursor: pointer; font-family: inherit; }
+    .cal-nav-btn:hover { background: #f3f3f3; }
+    .day-headers  { display: grid; grid-template-columns: repeat(7,1fr); margin-bottom: 6px; }
+    .day-header   { text-align: center; font-size: 11px; font-weight: 600; color: #bbb; padding: 4px 0; text-transform: uppercase; letter-spacing: 0.05em; }
+    .cal-grid     { display: grid; grid-template-columns: repeat(7,1fr); gap: 3px; }
+    .cal-cell     { min-height: 64px; border: 1px solid #f0f0f0; border-radius: 6px; padding: 5px 6px; cursor: pointer; background: #fff; font-size: 12px; transition: background 0.12s; }
+    .cal-cell:hover    { background: #f7f7f7; }
+    .cal-cell.other    { background: #fafafa; color: #ccc; pointer-events: none; }
+    .cal-cell.today    { border-color: #1a1a1a; }
+    .cal-cell.selected { background: #f5f5f5; border-color: #1a1a1a; }
+    .cal-day-num  { font-weight: 600; margin-bottom: 3px; font-size: 12px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+    .cal-cell.today .cal-day-num { background: #1a1a1a; color: #fff; }
+    .cal-dots     { display: flex; gap: 2px; flex-wrap: wrap; }
+    .cal-dot      { width: 6px; height: 6px; border-radius: 50%; background: #999; }
+    .side-card    { position: sticky; top: 70px; }
+    .side-date    { font-size: 15px; font-weight: 700; margin-bottom: 16px; }
+    .side-task    { padding: 10px 0; border-bottom: 1px solid #f3f3f3; }
+    .side-task:last-child { border-bottom: none; }
+    .side-task-title { font-size: 13.5px; font-weight: 500; margin-bottom: 3px; }
+    .side-task-meta  { font-size: 12px; color: #888; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar" id="navbar"></nav>
+
+<div class="main">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div class="page-title">Calendar</div>
+      <div class="page-desc">View all tasks and deadlines on a monthly calendar.</div>
+    </div>
+    <a href="scheduler.html" class="btn">+ Add Task</a>
+  </div>
+
+  <div class="cal-layout">
+    <div class="card">
+      <div class="cal-nav-row">
+        <div class="cal-month" id="cal-month"></div>
+        <div class="cal-nav-btns">
+          <button class="cal-nav-btn" onclick="move(-1)">&#8249;</button>
+          <button class="cal-nav-btn" onclick="goToday()">Today</button>
+          <button class="cal-nav-btn" onclick="move(1)">&#8250;</button>
+        </div>
+      </div>
+      <div class="day-headers">
+        <div class="day-header">Sun</div><div class="day-header">Mon</div>
+        <div class="day-header">Tue</div><div class="day-header">Wed</div>
+        <div class="day-header">Thu</div><div class="day-header">Fri</div>
+        <div class="day-header">Sat</div>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+
+    <div class="card side-card">
+      <div class="side-date" id="side-date">Select a day</div>
+      <div id="side-tasks"><div style="font-size:13px;color:#bbb;">Click any date to see tasks.</div></div>
+      <a href="scheduler.html" class="btn btn-outline btn-block" style="margin-top:16px;display:block;text-align:center;padding:10px;">+ Add Task</a>
+    </div>
+  </div>
+</div>
+
+<footer class="footer" id="footer"></footer>
+
+<script src="app.js"></script>
+<script>
+  // Auth and setup
+  const user     = requireAuth();
+  const TASK_KEY = getTaskKey(user);
+  const tm       = new TaskManager(TASK_KEY);
+
+  buildNavbar('calendar.html');
+  buildFooter();
+
+  let viewYear  = new Date().getFullYear();
+  let viewMonth = new Date().getMonth();
+  let selected  = todayStr();
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function toDateStr(y, m, d) { return `${y}-${pad(m)}-${pad(d)}`; }
+
+  // Render the monthly calendar grid
+  function renderCalendar() {
+    document.getElementById('cal-month').textContent =
+      new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInM  = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const daysInP  = new Date(viewYear, viewMonth, 0).getDate();
+    const today    = todayStr();
+    let html = '';
+
+    // Prev month filler cells
+    for (let i = firstDay - 1; i >= 0; i--)
+      html += `<div class="cal-cell other"><div class="cal-day-num">${daysInP - i}</div></div>`;
+
+    // Current month cells
+    for (let d = 1; d <= daysInM; d++) {
+      const ds      = toDateStr(viewYear, viewMonth + 1, d);
+      const tasks   = tm.getByDate(ds);
+      const classes = ['cal-cell', ds === today ? 'today' : '', ds === selected ? 'selected' : ''].filter(Boolean).join(' ');
+      const dots    = tasks.slice(0, 4).map(() => `<div class="cal-dot"></div>`).join('');
+      html += `<div class="${classes}" data-date="${ds}"><div class="cal-day-num">${d}</div><div class="cal-dots">${dots}</div></div>`;
+    }
+
+    // Next month filler cells
+    const total = firstDay + daysInM;
+    const extra = total % 7 === 0 ? 0 : 7 - (total % 7);
+    for (let d = 1; d <= extra; d++)
+      html += `<div class="cal-cell other"><div class="cal-day-num">${d}</div></div>`;
+
+    const grid = document.getElementById('cal-grid');
+    grid.innerHTML = html;
+
+    // Click handler for each day cell
+    grid.querySelectorAll('.cal-cell:not(.other)').forEach(cell =>
+      cell.addEventListener('click', function() {
+        selected = this.dataset.date;
+        renderCalendar();
+        renderSidebar();
+      })
+    );
+
+    renderSidebar();
+  }
+
+  // Render the selected day's task list in the sidebar
+  function renderSidebar() {
+    document.getElementById('side-date').textContent =
+      new Date(selected + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+    const tasks = tm.getByDate(selected);
+    const el    = document.getElementById('side-tasks');
+
+    if (!tasks.length) { el.innerHTML = '<div style="font-size:13px;color:#bbb;">No tasks on this day.</div>'; return; }
+
+    el.innerHTML = tasks.map(t => `
+      <div class="side-task">
+        <div class="side-task-title" style="${t.completed ? 'text-decoration:line-through;color:#aaa' : ''}">${t.title}</div>
+        <div class="side-task-meta">${t.dueTime || 'All day'}${t.completed ? ' · Done' : t.isOverdue() ? ' · Overdue' : ''}</div>
+      </div>`).join('');
+  }
+
+  // Navigate months
+  function move(dir) {
+    viewMonth += dir;
+    if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    if (viewMonth < 0)  { viewMonth = 11; viewYear--; }
+    renderCalendar();
+  }
+
+  // Jump back to today
+  function goToday() {
+    const n = new Date();
+    viewYear = n.getFullYear(); viewMonth = n.getMonth();
+    selected = todayStr();
+    renderCalendar();
+  }
+
+  renderCalendar();
+</script>
+</body>
+</html>
